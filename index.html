@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>AI LLM JetBrains-style PHP IDE</title>
+  <style>
+    :root {
+      --bg: #2b2b2b;
+      --bg-alt: #313335;
+      --fg: #a9b7c6;
+      --accent: #6897bb;
+      --accent-strong: #ffc66d;
+      --border: #3c3f41;
+      --error: #ff6b68;
+      --success: #a5c25c;
+      --font-mono: Consolas, "JetBrains Mono", "Fira Code", monospace;
+      --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--font-ui);
+      overflow: hidden;
+    }
+
+    /* Top bar */
+    .top-bar {
+      height: 32px;
+      display: flex;
+      align-items: center;
+      padding: 0 10px;
+      background: #3c3f41;
+      border-bottom: 1px solid var(--border);
+      font-size: 13px;
+    }
+
+    .top-bar .title {
+      font-weight: 500;
+      color: #ffffff;
+      margin-right: 20px;
+    }
+
+    .top-bar .menu-item {
+      margin-right: 12px;
+      color: #bbbbbb;
+      cursor: default;
+    }
+
+    .top-bar .menu-item:hover {
+      color: #ffffff;
+    }
+
+    /* Main layout */
+    .main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 2.2fr 1.3fr;
+      grid-template-rows: 1fr 0.45fr;
+      grid-template-areas:
+        "editor ai"
+        "console ai";
+      gap: 1px;
+      background: var(--border);
+    }
+
+    .panel {
+      background: var(--bg-alt);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      min-width: 0;
+    }
+
+    .panel-header {
+      height: 26px;
+      display: flex;
+      align-items: center;
+      padding: 0 8px;
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: #bbbbbb;
+    }
+
+    .panel-header .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      margin-right: 6px;
+      background: var(--accent);
+    }
+
+    .panel-header .right {
+      margin-left: auto;
+      display: flex;
+      gap: 6px;
+      font-size: 11px;
+    }
+
+    .panel-header .right span {
+      opacity: 0.7;
+    }
+
+    /* Editor */
+    .editor-panel {
+      grid-area: editor;
+    }
+
+    .editor-toolbar {
+      display: flex;
+      align-items: center;
+      padding: 4px 8px;
+      border-bottom: 1px solid var(--border);
+      font-size: 12px;
+      gap: 8px;
+    }
+
+    .btn {
+      border: 1px solid var(--border);
+      background: #4e5254;
+      color: #ffffff;
+      padding: 2px 10px;
+      border-radius: 3px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .btn.primary {
+      background: #4e9a06;
+      border-color: #3c7a04;
+    }
+
+    .btn:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+
+    .btn:hover:not(:disabled) {
+      filter: brightness(1.1);
+    }
+
+    .editor-container {
+      flex: 1;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .editor {
+      flex: 1;
+      width: 100%;
+      border: none;
+      outline: none;
+      resize: none;
+      padding: 10px;
+      background: #2b2b2b;
+      color: var(--fg);
+      font-family: var(--font-mono);
+      font-size: 13px;
+      line-height: 1.4;
+      tab-size: 4;
+      white-space: pre;
+      overflow: auto;
+    }
+
+    .status-bar {
+      height: 22px;
+      border-top: 1px solid var(--border);
+      font-size: 11px;
+      display: flex;
+      align-items: center;
+      padding: 0 8px;
+      color: #bbbbbb;
+    }
+
+    .status-bar span {
+      margin-right: 12px;
+    }
+
+    .status-bar .right {
+      margin-left: auto;
+      display: flex;
+      gap: 10px;
+    }
+
+    /* Console */
+    .console-panel {
+      grid-area: console;
+    }
+
+    .console-output {
+      flex: 1;
+      padding: 6px 8px;
+      font-family: var(--font-mono);
+      font-size: 12px;
+      overflow: auto;
+      white-space: pre-wrap;
+    }
+
+    .console-output .stdout {
+      color: var(--success);
+    }
+
+    .console-output .stderr {
+      color: var(--error);
+    }
+
+    /* AI panel */
+    .ai-panel {
+      grid-area: ai;
+      border-left: 1px solid var(--border);
+    }
+
+    .ai-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .ai-messages {
+      flex: 1;
+      padding: 8px;
+      overflow: auto;
+      font-size: 12px;
+    }
+
+    .msg {
+      margin-bottom: 8px;
+      padding: 6px 8px;
+      border-radius: 4px;
+      background: #2b2b2b;
+    }
+
+    .msg.user {
+      border-left: 3px solid var(--accent);
+    }
+
+    .msg.ai {
+      border-left: 3px solid var(--accent-strong);
+    }
+
+    .msg-label {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      opacity: 0.7;
+      margin-bottom: 2px;
+    }
+
+    .ai-input {
+      border-top: 1px solid var(--border);
+      padding: 6px;
+      display: flex;
+      gap: 6px;
+    }
+
+    .ai-input textarea {
+      flex: 1;
+      resize: none;
+      border-radius: 3px;
+      border: 1px solid var(--border);
+      background: #2b2b2b;
+      color: var(--fg);
+      font-family: var(--font-ui);
+      font-size: 12px;
+      padding: 4px 6px;
+      min-height: 40px;
+      max-height: 80px;
+    }
+
+    .ai-input textarea:focus {
+      outline: 1px solid var(--accent);
+    }
+
+    .ai-input .btn {
+      align-self: flex-end;
+      white-space: nowrap;
+    }
+
+    .ai-hint {
+      font-size: 10px;
+      opacity: 0.7;
+      padding: 0 8px 4px 8px;
+    }
+
+    /* Scrollbars (WebKit-ish) */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #2b2b2b;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #555;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #666;
+    }
+  </style>
+</head>
+<body>
+  <div class="top-bar">
+    <span class="title">AI PHP IDE</span>
+    <span class="menu-item">File</span>
+    <span class="menu-item">Edit</span>
+    <span class="menu-item">View</span>
+    <span class="menu-item">Code</span>
+    <span class="menu-item">Tools</span>
+    <span class="menu-item">AI</span>
+  </div>
+
+  <div class="main">
+    <!-- Editor -->
+    <div class="panel editor-panel">
+      <div class="panel-header">
+        <span class="dot"></span>
+        <span>index.php</span>
+        <div class="right">
+          <span>PHP</span>
+          <span>UTF-8</span>
+        </div>
+      </div>
+      <div class="editor-toolbar">
+        <button id="runBtn" class="btn primary">Run &gt;&gt;</button>
+        <button id="clearConsoleBtn" class="btn">Clear Console</button>
+        <span style="opacity:0.7;">Execution: /api/php-run</span>
+      </div>
+      <div class="editor-container">
+        <textarea id="editor" class="editor"><?php
+// Sample PHP code
+echo "Hello from PHP at " . date('Y-m-d H:i:s') . "\n";
+
+for ($i = 1; $i <= 3; $i++) {
+    echo "Line $i\n";
+}
+?></textarea>
+        <div class="status-bar">
+          <span id="cursorPos">Ln 1, Col 1</span>
+          <span>Spaces: 4</span>
+          <div class="right">
+            <span>PHP</span>
+            <span>AI: Connected (configure backend)</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Console -->
+    <div class="panel console-panel">
+      <div class="panel-header">
+        <span class="dot"></span>
+        <span>Run Console</span>
+      </div>
+      <div id="consoleOutput" class="console-output"></div>
+    </div>
+
+    <!-- AI Panel -->
+    <div class="panel ai-panel">
+      <div class="panel-header">
+        <span class="dot"></span>
+        <span>AI Assistant</span>
+        <div class="right">
+          <span>LLM</span>
+        </div>
+      </div>
+      <div class="ai-body">
+        <div id="aiMessages" class="ai-messages">
+          <div class="msg ai">
+            <div class="msg-label">AI</div>
+            <div>Ask me to refactor, explain, or generate PHP code. I see your current buffer when you ask.</div>
+          </div>
+        </div>
+        <div class="ai-hint">
+          Backend: POST /api/llm with {"prompt","code"} → {"reply"}.
+        </div>
+        <div class="ai-input">
+          <textarea id="aiPrompt" placeholder="Ask the AI about this PHP code..."></textarea>
+          <button id="askAiBtn" class="btn primary">Ask AI</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const editor = document.getElementById('editor');
+    const runBtn = document.getElementById('runBtn');
+    const clearConsoleBtn = document.getElementById('clearConsoleBtn');
+    const consoleOutput = document.getElementById('consoleOutput');
+    const cursorPos = document.getElementById('cursorPos');
+    const aiMessages = document.getElementById('aiMessages');
+    const aiPrompt = document.getElementById('aiPrompt');
+    const askAiBtn = document.getElementById('askAiBtn');
+
+    // --- Cursor position tracking (approximate) ---
+    function updateCursorPos() {
+      const text = editor.value;
+      const pos = editor.selectionStart || 0;
+      const until = text.slice(0, pos);
+      const lines = until.split(/\r\n|\r|\n/);
+      const line = lines.length;
+      const col = lines[lines.length - 1].length + 1;
+      cursorPos.textContent = `Ln ${line}, Col ${col}`;
+    }
+    editor.addEventListener('click', updateCursorPos);
+    editor.addEventListener('keyup', updateCursorPos);
+    editor.addEventListener('keydown', function (e) {
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        const start = editor.selectionStart;
+        const end = editor.selectionEnd;
+        const value = editor.value;
+        editor.value = value.substring(0, start) + "    " + value.substring(end);
+        editor.selectionStart = editor.selectionEnd = start + 4;
+        updateCursorPos();
+      }
+    });
+    updateCursorPos();
+
+    // --- Console helpers ---
+    function appendConsole(type, text) {
+      const span = document.createElement('span');
+      span.className = type;
+      span.textContent = text + "\n";
+      consoleOutput.appendChild(span);
+      consoleOutput.scrollTop = consoleOutput.scrollHeight;
+    }
+
+    clearConsoleBtn.addEventListener('click', () => {
+      consoleOutput.textContent = '';
+    });
+
+    // --- Run PHP (backend contract: /api/php-run) ---
+    runBtn.addEventListener('click', async () => {
+      const code = editor.value;
+      runBtn.disabled = true;
+      appendConsole('stdout', 'Running PHP code...');
+      try {
+        const res = await fetch('/api/php-run', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code })
+        });
+        if (!res.ok) {
+          appendConsole('stderr', `HTTP error: ${res.status}`);
+        } else {
+          const data = await res.json();
+          if (data.stdout) appendConsole('stdout', data.stdout);
+          if (data.stderr) appendConsole('stderr', data.stderr);
+        }
+      } catch (err) {
+        appendConsole('stderr', 'Run error: ' + err.message);
+      } finally {
+        runBtn.disabled = false;
+      }
+    });
+
+    // --- AI messaging helpers ---
+    function addMessage(role, text) {
+      const msg = document.createElement('div');
+      msg.className = 'msg ' + (role === 'user' ? 'user' : 'ai');
+      const label = document.createElement('div');
+      label.className = 'msg-label';
+      label.textContent = role === 'user' ? 'You' : 'AI';
+      const body = document.createElement('div');
+      body.textContent = text;
+      msg.appendChild(label);
+      msg.appendChild(body);
+      aiMessages.appendChild(msg);
+      aiMessages.scrollTop = aiMessages.scrollHeight;
+    }
+
+    // --- Ask AI (backend contract: /api/llm) ---
+    askAiBtn.addEventListener('click', async () => {
+      const prompt = aiPrompt.value.trim();
+      if (!prompt) return;
+      const code = editor.value;
+      addMessage('user', prompt);
+      aiPrompt.value = '';
+      askAiBtn.disabled = true;
+      let thinkingMsg = document.createElement('div');
+      thinkingMsg.className = 'msg ai';
+      thinkingMsg.innerHTML = '<div class="msg-label">AI</div><div>Thinking...</div>';
+      aiMessages.appendChild(thinkingMsg);
+      aiMessages.scrollTop = aiMessages.scrollHeight;
+
+      try {
+        const res = await fetch('/api/llm', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt, code })
+        });
+        aiMessages.removeChild(thinkingMsg);
+        if (!res.ok) {
+          addMessage('ai', `LLM HTTP error: ${res.status}`);
+        } else {
+          const data = await res.json();
+          addMessage('ai', data.reply || '[No reply from LLM]');
+        }
+      } catch (err) {
+        aiMessages.removeChild(thinkingMsg);
+        addMessage('ai', 'LLM error: ' + err.message);
+      } finally {
+        askAiBtn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
